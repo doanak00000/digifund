@@ -300,6 +300,9 @@
   <button type="button" class="save-status" id="saveStatus" aria-live="polite"></button>
   <button class="btn" id="btnHistory" title="Mở lại hoặc dùng báo giá cũ làm mẫu">Báo giá gần đây</button>
   <button class="btn btn--ghost" id="btnReset" title="Bắt đầu báo giá mới (báo giá hiện tại vẫn được giữ trong danh sách gần đây)">Báo giá mới</button>
+  <button class="btn" id="btnImport" title="Mở lại PDF (xuất từ công cụ này) hoặc file .json để sửa tiếp">Nhập PDF/JSON</button>
+  <button class="btn" id="btnJson" title="Lưu dữ liệu báo giá ra file .json">Lưu JSON</button>
+  <input type="file" id="importFile" accept=".pdf,.json,application/pdf,application/json" hidden>
   <button class="btn" id="btnPrint">In</button>
   <button class="btn btn--primary" id="btnExport">⭳ Tải PDF</button>
 </div>
@@ -1143,7 +1146,10 @@
       }
     }).from(page).toCanvas().then(function(){
       this.prop.canvas = trimCanvasBottom(this.prop.canvas);
-    }).toPdf().save().then(function(){
+    }).toPdf().get("pdf").then(function(pdf){
+      // Nhúng dữ liệu báo giá vào metadata để nút "Nhập PDF/JSON" mở lại được.
+      pdf.setProperties({ keywords: PDF_TAG + stateToB64(state) });
+    }).save().then(function(){
       btn.disabled = false; btn.textContent = original;
       restoreScroll();
     }).catch(function(){
@@ -1151,6 +1157,44 @@
       restoreScroll();
       alert("Không thể tạo PDF. Vui lòng thử lại hoặc dùng nút In để lưu PDF qua hộp thoại in của trình duyệt.");
     });
+  });
+
+  /* ---------------- Import / export JSON & PDF ---------------- */
+  var PDF_TAG = "DGFSTATE:";
+  function stateToB64(s){ return btoa(unescape(encodeURIComponent(JSON.stringify(s)))); }
+  function b64ToState(b){ return JSON.parse(decodeURIComponent(escape(atob(b)))); }
+
+  document.getElementById("btnJson").addEventListener("click", function(){
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], {type:"application/json"}));
+    a.download = "BaoGia-DIGIFUND-" + ((state.meta.quoteNo || "du-lieu").replace(/[^\w.-]+/g,"-")) + ".json";
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  var importFile = document.getElementById("importFile");
+  document.getElementById("btnImport").addEventListener("click", function(){ importFile.click(); });
+  importFile.addEventListener("change", function(){
+    var f = importFile.files[0];
+    importFile.value = "";
+    if(!f) return;
+    var isPdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf";
+    var r = new FileReader();
+    r.onload = function(){
+      try{
+        var text = r.result, parsed;
+        if(isPdf){
+          var m = text.match(new RegExp(PDF_TAG + "([A-Za-z0-9+/=]+)"));
+          if(!m){ alert("PDF này không có dữ liệu nhúng (không xuất từ công cụ này, hoặc xuất từ bản cũ) nên không nhập lại được. Hãy dùng file .json hoặc mục \"Báo giá gần đây\"."); return; }
+          parsed = b64ToState(m[1]);
+        } else parsed = JSON.parse(text);
+        if(!parsed || typeof parsed !== "object" || !Array.isArray(parsed.products)) throw new Error("bad");
+        if(isMeaningful(state) && !confirm("Thay báo giá đang soạn bằng nội dung trong file? (Báo giá hiện tại vẫn được giữ trong \"Báo giá gần đây\".)")) return;
+        flushAutoSave();
+        applyState(normalizeState(parsed));
+      }catch(e){ alert("Không đọc được file. Hãy chọn PDF xuất từ công cụ này hoặc file .json hợp lệ."); }
+    };
+    r.readAsText(f, isPdf ? "latin1" : "utf-8"); // PDF: chỉ cần tìm chuỗi base64 (ASCII); JSON: giữ dấu tiếng Việt
   });
 
   function applyState(s){
