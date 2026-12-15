@@ -848,7 +848,7 @@ else window.addEventListener("load", () => idle(() => startField().catch((e) => 
             ["san-pham-nang-luong-tai-tao", "Vật liệu & thiết bị năng lượng tái tạo", "Sản phẩm"],
             ["san-pham-thiet-bi-phong-sach", "Thiết bị phòng sạch & phòng thí nghiệm", "Sản phẩm"],
             ["san-pham-hoa-chat-vat-tu", "Hóa chất & vật tư công nghệ cao", "Sản phẩm"],
-            ["catalog", "Catalog sản phẩm", "Sản phẩm"],
+            ["assets/docs/digifund-profile-2026-vi.pdf", "Profile & catalog sản phẩm 2026 (PDF)", "Sản phẩm"],
             ["silicon-wafer-la-gi", "Silicon wafer là gì? Cấu tạo, sản xuất & ứng dụng", "Bài viết"],
             ["phan-loai-silicon-wafer", "Phân loại silicon wafer: Si, SiC, GaAs, Sapphire, SOI", "Bài viết"],
             ["ung-dung-silicon-wafer", "Ứng dụng silicon wafer trong bán dẫn, năng lượng & cảm biến", "Bài viết"],
@@ -868,7 +868,7 @@ else window.addEventListener("load", () => idle(() => startField().catch((e) => 
             ["renewable-energy-materials", "Renewable energy materials & equipment", "Products"],
             ["cleanroom-lab-equipment", "Cleanroom & lab equipment", "Products"],
             ["chemicals-and-supplies", "High-tech chemicals & supplies", "Products"],
-            ["catalog", "Product catalog", "Products"],
+            ["assets/docs/digifund-profile-2026-en.pdf", "Company profile & product catalog 2026 (PDF)", "Products"],
             ["what-is-a-silicon-wafer", "What is a silicon wafer? Structure, manufacturing & uses", "Article"],
             ["types-of-silicon-wafer", "Types of silicon wafer: Si, SiC, GaAs, Sapphire, SOI", "Article"],
             ["silicon-wafer-applications", "Silicon wafer applications in semiconductors, energy & sensors", "Article"],
@@ -883,7 +883,7 @@ else window.addEventListener("load", () => idle(() => startField().catch((e) => 
             ["sputtering-target-thin-film", "Sputtering targets & thin films", "Article"],
             ["nanomaterials-graphene-cnt", "Nanomaterials: graphene, CNT & metal nanoparticles", "Article"],
         ];
-        const ARTICLES = (EN ? ARTICLES_EN : ARTICLES_VI).map(([slug, title, kind]) => ({ href: "./" + slug + ".html", title, kind, hay: norm(title + " " + slug.replace(/-/g, " ")) }));
+        const ARTICLES = (EN ? ARTICLES_EN : ARTICLES_VI).map(([slug, title, kind]) => ({ href: "./" + slug + (slug.endsWith(".pdf") ? "" : ".html"), title, kind, hay: norm(title + " " + slug.replace(/-/g, " ")) }));
 
         let products = null, loading = null;
         const loadProducts = () => loading || (loading = new Promise((res) => {
@@ -930,8 +930,8 @@ else window.addEventListener("load", () => idle(() => startField().catch((e) => 
             if (prods.length) html += '<p class="sr__group">' + L("Sản phẩm", "Products") + '</p>' + prods.map((x) => row(x, '<img class="sr__thumb" src="' + esc(x.img) + '" alt="" loading="lazy">')).join("");
             if (docs.length) html += '<p class="sr__group">' + L("Trang &amp; bài viết", "Pages &amp; articles") + '</p>' + docs.map((x) => row(x, '<span class="sr__doc">' + DOC + "</span>")).join("");
             if (!n) html = '<p class="sr__empty">' + (products
-                ? L("Không tìm thấy kết quả cho “" + esc(raw) + "”. Thử từ khóa khác, ví dụ “SiC” hoặc “sputtering”, hoặc <a href=\"./catalog.html\">xem toàn bộ catalog</a>.",
-                    "No results for “" + esc(raw) + "”. Try another keyword, e.g. “SiC” or “sputtering”, or <a href=\"./catalog.html\">browse the full catalog</a>.")
+                ? L("Không tìm thấy kết quả cho “" + esc(raw) + "”. Thử từ khóa khác, ví dụ “SiC” hoặc “sputtering”, hoặc <a href=\"./assets/docs/digifund-profile-2026-vi.pdf\">xem profile &amp; catalog (PDF)</a>.",
+                    "No results for “" + esc(raw) + "”. Try another keyword, e.g. “SiC” or “sputtering”, or <a href=\"./assets/docs/digifund-profile-2026-en.pdf\">view our profile &amp; catalog (PDF)</a>.")
                 : L("Đang tải danh mục sản phẩm…", "Loading the product catalog…")) + "</p>";
             box.innerHTML = html;
             items = [...box.querySelectorAll(".sr__item")];
@@ -951,7 +951,7 @@ else window.addEventListener("load", () => idle(() => startField().catch((e) => 
         form.addEventListener("submit", (e) => {
             e.preventDefault();
             if (items[active]) location.href = items[active].href;
-            else if (input.value.trim()) location.href = "./catalog.html";
+            else if (input.value.trim()) location.href = L("./assets/docs/digifund-profile-2026-vi.pdf", "./assets/docs/digifund-profile-2026-en.pdf");
         });
         document.addEventListener("click", (e) => {
             if (form.contains(e.target) || (mBtn && mBtn.contains(e.target))) return;
