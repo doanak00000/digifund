@@ -361,6 +361,10 @@
     <div class="sec" data-sec>
       <div class="sec__head"><h3>Ghi chú &amp; điều khoản</h3><span class="chev">▾</span></div>
       <div class="sec__body">
+        <div class="row2">
+          <div class="field"><label>VAT (%)</label><input type="number" min="0" step="any" data-bind="vat" placeholder="VD: 8 hoặc 10"></div>
+          <div class="field"><label>Phí vận chuyển (VND)</label><input type="number" min="0" step="any" data-bind="shipping" placeholder="VD: 500000"></div>
+        </div>
         <div class="field"><label>Dòng lưu ý (VAT / phí ...)</label><input data-bind="vatNote"></div>
         <div id="notesEditor" style="display:flex;flex-direction:column;gap:8px;"></div>
         <button type="button" class="add-row-btn" id="btnAddNote">+ Thêm ghi chú</button>
@@ -464,6 +468,8 @@
       products: [
         { name:"", spec:"", app:"", origin:"", unit:"Cái", qty:1, price:0, image:"", imageSize:110 }
       ],
+      vat: "",
+      shipping: "",
       vatNote: "Giá trên chưa bao gồm thuế VAT và phí vận chuyển (nếu có).",
       notes: [
         "Giá trên áp dụng khi mua đồng thời các sản phẩm nêu trên; nếu mua riêng lẻ, đơn giá có thể được điều chỉnh.",
@@ -550,9 +556,14 @@
   function isMeaningful(s){
     return !!(s.customer.name || s.customer.unit || s.products.some(function(p){ return p.name || Number(p.price); }));
   }
-  function quoteTotal(s){
-    return s.products.reduce(function(sum,p){ return sum + (Number(p.qty)||0) * (Number(p.price)||0); }, 0);
+  // Tổng = (tiền hàng + phí vận chuyển) + VAT% tính trên số đó
+  function quoteCalc(s){
+    var sub = s.products.reduce(function(sum,p){ return sum + (Number(p.qty)||0) * (Number(p.price)||0); }, 0);
+    var ship = Number(s.shipping)||0, rate = Number(s.vat)||0;
+    var vatAmt = Math.round((sub + ship) * rate / 100);
+    return { sub:sub, ship:ship, rate:rate, vatAmt:vatAmt, total: sub + ship + vatAmt };
   }
+  function quoteTotal(s){ return quoteCalc(s).total; }
   function quoteMeta(s){
     var names = s.products.map(function(p){ return p.name; }).filter(Boolean);
     return {
@@ -1014,9 +1025,12 @@
       '</tr>';
     }).join("");
 
-    var grandTotal = state.products.reduce(function(sum,p){
-      return sum + (Number(p.qty)||0) * (Number(p.price)||0);
-    }, 0);
+    var q = quoteCalc(state), grandTotal = q.total;
+    var extra = (q.ship || q.rate)
+      ? '<tr><td colspan="6" class="lbl">CỘNG TIỀN HÀNG</td><td colspan="2" class="amt">'+fmtMoney(q.sub)+'</td></tr>' +
+        (q.ship ? '<tr><td colspan="6" class="lbl">PHÍ VẬN CHUYỂN</td><td colspan="2" class="amt">'+fmtMoney(q.ship)+'</td></tr>' : '') +
+        (q.rate ? '<tr><td colspan="6" class="lbl">VAT ('+q.rate+'%)</td><td colspan="2" class="amt">'+fmtMoney(q.vatAmt)+'</td></tr>' : '')
+      : '';
 
     var notesHtml = state.notes.filter(function(n){ return n && n.trim(); })
       .map(function(n){ return '<li>'+nl2br(n)+'</li>'; }).join("");
@@ -1060,7 +1074,7 @@
           '<th style="width:100px;">Thành tiền (VND)</th>' +
         '</tr></thead>' +
         '<tbody>'+rowsHtml+'</tbody>' +
-        '<tfoot><tr>' +
+        '<tfoot>' + extra + '<tr>' +
           '<td colspan="6" class="lbl">TỔNG TIỀN</td>' +
           '<td colspan="2" class="amt">'+fmtMoney(grandTotal)+'</td>' +
         '</tr></tfoot>' +
