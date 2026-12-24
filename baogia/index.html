@@ -1098,9 +1098,10 @@
     var btn = document.getElementById("btnExport");
     var original = btn.textContent;
     btn.disabled = true; btn.textContent = "Đang tạo PDF…";
-    var filenameSafe = (state.customer.unit || state.customer.name || "DIGIFUND")
+    var filenameSafe = (state.customer.unit || state.customer.name || "")
+      .replace(/đ/g,"d").replace(/Đ/g,"D")
       .normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"");
-    var filename = "BaoGia-DIGIFUND" + (filenameSafe ? "-"+filenameSafe : "") + ".pdf";
+    var filename = "Quotation_" + (filenameSafe ? filenameSafe+"_" : "") + "DGF.pdf";
 
     // html2canvas mis-captures (blank space at the top of page 1) when the page
     // itself or the scrollable preview pane is scrolled down at capture time —
