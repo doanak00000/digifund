@@ -143,6 +143,13 @@
   .note-item{display:flex;gap:8px;align-items:flex-start;}
   .note-item textarea{min-height:38px;}
 
+  .sumbar{position:sticky;bottom:0;background:#fff;border-top:2px solid var(--brand);padding:8px 14px;font-size:12.5px;box-shadow:0 -6px 16px rgba(20,30,60,.08);}
+  .sumbar div{display:flex;justify-content:space-between;color:var(--gray);}
+  .sumbar .sumbar__total{color:var(--brand);font-weight:800;font-size:15px;margin-top:2px;}
+  .chips{display:flex;gap:6px;margin-top:6px;}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:2px 10px;font-size:12px;cursor:pointer;}
+  .chip:hover,.chip.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+  .prow__sum{font-size:12px;font-weight:700;color:var(--brand);margin-left:auto;margin-right:10px;}
   .hint{font-size:11.5px;color:var(--gray);line-height:1.5;margin:2px 0 0;}
 
   /* ---------- Preview panel ---------- */
@@ -362,7 +369,7 @@
       <div class="sec__head"><h3>Ghi chú &amp; điều khoản</h3><span class="chev">▾</span></div>
       <div class="sec__body">
         <div class="row2">
-          <div class="field"><label>VAT (%)</label><input type="number" min="0" step="any" data-bind="vat" placeholder="VD: 8 hoặc 10"></div>
+          <div class="field"><label>VAT (%)</label><input type="number" min="0" step="any" data-bind="vat" placeholder="VD: 8 hoặc 10"><div class="chips" id="vatChips"><button type="button" class="chip" data-v="">Không</button><button type="button" class="chip" data-v="8">8%</button><button type="button" class="chip" data-v="10">10%</button></div></div>
           <div class="field"><label>Phí vận chuyển (VND)</label><input type="number" min="0" step="any" data-bind="shipping" placeholder="VD: 500000"></div>
         </div>
         <div class="field"><label>Dòng lưu ý (VAT / phí ...)</label><input data-bind="vatNote"></div>
@@ -395,6 +402,7 @@
     </div>
 
     <p class="hint">Báo giá được tự động lưu vào "Báo giá gần đây" (lưu online nếu đã cài đặt, nếu chưa thì lưu trong trình duyệt này). Bấm "Báo giá mới" để bắt đầu báo giá khác.</p>
+  <div class="sumbar" id="sumBar"></div>
   </aside>
 
   <!-- ============ PREVIEW ============ -->
@@ -758,7 +766,9 @@
           list.push({
             label: label,
             img: String(variant.img).replace(/^\.\//, "../"),
-            search: normVN(label)
+            desc: pickVI(variant.desc),
+            apps: pickVI(item.apps),
+            search: normVN(label + " " + (variant.sku || ""))
           });
         });
       });
@@ -784,6 +794,26 @@
       h.closest(".sec").classList.toggle("collapsed");
     });
   });
+
+  // Ảnh gốc từ điện thoại/máy ảnh có thể vài MB -> thu về tối đa 640px JPEG để lưu & xuất PDF nhanh, nhẹ.
+  function shrinkImage(file, cb){
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var img = new Image();
+      img.onload = function(){
+        var k = Math.min(1, 640 / Math.max(img.width, img.height));
+        var cv = document.createElement("canvas");
+        cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k);
+        var ctx = cv.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0,0,cv.width,cv.height); // JPEG không có nền trong suốt
+        ctx.drawImage(img,0,0,cv.width,cv.height);
+        cb(cv.toDataURL("image/jpeg",0.85));
+      };
+      img.onerror = function(){ cb(e.target.result); };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
 
   /* ---------------- Products editor ---------------- */
   var productEditor = document.getElementById("productEditor");
@@ -816,7 +846,9 @@
       card.innerHTML =
         '<div class="prow__top">' +
           '<span class="prow__num">'+(idx+1)+'</span>' +
+          '<span class="prow__sum"><span data-role="rowtotal"></span> đ</span>' +
           '<div class="prow__actions">' +
+            '<button type="button" class="icon-btn" data-act="dup" title="Nhân đôi dòng">⧉</button>' +
             '<button type="button" class="icon-btn" data-act="up" title="Lên">↑</button>' +
             '<button type="button" class="icon-btn" data-act="down" title="Xuống">↓</button>' +
             '<button type="button" class="icon-btn danger" data-act="del" title="Xóa sản phẩm">🗑</button>' +
@@ -855,12 +887,10 @@
           el.addEventListener("change", function(){
             var file = el.files && el.files[0];
             if(!file) return;
-            var reader = new FileReader();
-            reader.onload = function(e){
-              p.image = e.target.result;
+            shrinkImage(file, function(url){
+              p.image = url;
               renderProductEditor(); renderPreview(); persist();
-            };
-            reader.readAsDataURL(file);
+            });
           });
           return;
         }
@@ -882,6 +912,10 @@
       });
 
       card.querySelector('[data-act="del"]').addEventListener("click", function(){ removeProduct(idx); });
+      card.querySelector('[data-act="dup"]').addEventListener("click", function(){
+        state.products.splice(idx+1, 0, JSON.parse(JSON.stringify(p)));
+        renderProductEditor(); renderPreview(); persist();
+      });
       card.querySelector('[data-act="up"]').addEventListener("click", function(){ moveProduct(idx,-1); });
       card.querySelector('[data-act="down"]').addEventListener("click", function(){ moveProduct(idx,1); });
       card.querySelector('[data-act="imgclear"]').addEventListener("click", function(){
@@ -916,7 +950,12 @@
           btn.addEventListener("mousedown", function(ev){ ev.preventDefault(); });
           btn.addEventListener("click", function(){
             var mi = Number(btn.getAttribute("data-mi"));
-            p.image = matches[mi].img;
+            var m = matches[mi];
+            p.image = m.img;
+            // Tự điền các ô còn trống từ dữ liệu sản phẩm có sẵn (không ghi đè phần đã nhập).
+            if(!p.name) p.name = m.label;
+            if(!p.spec) p.spec = m.desc;
+            if(!p.app && m.apps) p.app = "Ứng dụng: " + m.apps;
             imgSearchInput.value = "";
             imgResultsBox.hidden = true; imgResultsBox.innerHTML = "";
             renderProductEditor(); renderPreview(); persist();
@@ -1000,10 +1039,36 @@
     syncSignatureUI(); renderPreview(); persist();
   });
 
+  /* ---------------- Live summary (sidebar) ---------------- */
+  var sumBar = document.getElementById("sumBar");
+  function updateSummary(q){
+    sumBar.innerHTML =
+      '<div><span>Tiền hàng</span><span>'+fmtMoney(q.sub)+'</span></div>' +
+      (q.ship ? '<div><span>Vận chuyển</span><span>'+fmtMoney(q.ship)+'</span></div>' : '') +
+      (q.rate ? '<div><span>VAT '+q.rate+'%</span><span>'+fmtMoney(q.vatAmt)+'</span></div>' : '') +
+      '<div class="sumbar__total"><span>TỔNG</span><span>'+fmtMoney(q.total)+' VND</span></div>';
+    document.querySelectorAll("[data-role=rowtotal]").forEach(function(el, i){
+      var p = state.products[i]; if(p) el.textContent = fmtMoney((Number(p.qty)||0)*(Number(p.price)||0));
+    });
+    document.querySelectorAll("#vatChips .chip").forEach(function(b){ b.classList.toggle("on", String(state.vat) === b.dataset.v); });
+  }
+  document.getElementById("vatChips").addEventListener("click", function(e){
+    var b = e.target.closest(".chip"); if(!b) return;
+    state.vat = b.dataset.v;
+    document.querySelector('[data-bind="vat"]').value = state.vat;
+    renderPreview(); persist();
+  });
+
   /* ---------------- Preview render ---------------- */
   var page = document.getElementById("page");
 
+  // Gộp nhiều lần gọi trong cùng 1 frame (gõ phím, kéo thanh ảnh) thành 1 lần dựng lại -> mượt hơn.
+  var rafId = 0;
   function renderPreview(){
+    if(rafId) return;
+    rafId = requestAnimationFrame(function(){ rafId = 0; renderPreviewNow(); });
+  }
+  function renderPreviewNow(){
     var c = state.company, m = state.meta;
     var sigSrc = (state.signature.mode === "custom" && state.signature.custom) ? state.signature.custom : SIGNATURE_IMG;
 
@@ -1031,6 +1096,7 @@
         (q.ship ? '<tr><td colspan="6" class="lbl">PHÍ VẬN CHUYỂN</td><td colspan="2" class="amt">'+fmtMoney(q.ship)+'</td></tr>' : '') +
         (q.rate ? '<tr><td colspan="6" class="lbl">VAT ('+q.rate+'%)</td><td colspan="2" class="amt">'+fmtMoney(q.vatAmt)+'</td></tr>' : '')
       : '';
+    updateSummary(q);
 
     var notesHtml = state.notes.filter(function(n){ return n && n.trim(); })
       .map(function(n){ return '<li>'+nl2br(n)+'</li>'; }).join("");

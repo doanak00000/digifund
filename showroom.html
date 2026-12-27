@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Tham quan Digifund Tech Center 3D | Digifund</title>
+    <meta name="description" content="Tham quan mô phỏng 3D trung tâm công nghệ Digifund: đi qua phòng sạch, xem 5 khu sản phẩm silicon wafer, vật liệu chế tạo, đóng gói tiên tiến, thiết bị phòng sạch và năng lượng tái tạo.">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0b1b3a">
+    <link rel="canonical" href="https://digifund.vn/showroom.html">
+    <link rel="icon" href="./favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" href="./favicon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Digifund">
+    <meta property="og:url" content="https://digifund.vn/showroom.html">
+    <meta property="og:title" content="Digifund Tech Center 3D – tham quan mô phỏng">
+    <meta property="og:description" content="Đi qua phòng sạch và 5 khu sản phẩm bán dẫn của Digifund trong không gian 3D.">
+    <meta property="og:image" content="https://digifund.vn/assets/images/siliconwafer.jpg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@600;700;800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./assets/css/showroom.css?v=20261122a">
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+    <canvas class="sr-canvas" id="srCanvas" aria-hidden="true"></canvas>
+
+    <header class="sr-top">
+        <a class="sr-back" id="srBack" href="./index.html#value-chain">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            <span data-t="back">Trang chủ</span>
+        </a>
+        <h1 class="sr-brand"><img src="./assets/images/logo-2.png" alt="" width="28" height="28"><span>DIGIFUND <b>Tech Center</b></span></h1>
+        <button class="sr-lang" id="srLang" type="button" aria-label="English">EN</button>
+    </header>
+
+    <!-- loading overlay: fades out by itself, then the tour starts -->
+    <div class="sr-intro" id="srIntro" role="status">
+        <img src="./assets/images/logo-2.png" alt="" width="56" height="56">
+        <div class="sr-progress" aria-hidden="true"><i id="srProgress"></i></div>
+        <p class="sr-hint" data-t="loading">Đang tải…</p>
+    </div>
+
+    <button class="sr-voice" id="srVoice" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg></button>
+
+    <p class="sr-toast" id="srToast" role="status" hidden></p>
+
+    <!-- bay panel -->
+    <section class="sr-panel" id="srPanel" aria-live="polite" hidden>
+        <p class="sr-panel__no" id="srNo">01 / 05</p>
+        <h2 class="sr-panel__title" id="srTitle"></h2>
+        <p class="sr-panel__desc" id="srDesc"></p>
+        <div class="sr-panel__cta" id="srCta">
+            <a class="sr-btn sr-btn--primary" id="srGroup" href="#"><span data-t="viewGroup">Xem nhóm sản phẩm</span></a>
+            <a class="sr-btn" id="srQuote" href="./index.html#contact"><span data-t="quote">Nhận báo giá</span></a>
+        </div>
+    </section>
+
+    <nav class="sr-nav" id="srNav" aria-label="Điều hướng tham quan" hidden>
+        <button class="sr-nav__btn sr-nav__btn--play" id="srPlay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="srPlayIcon" d="M9 6v12M15 6v12"/></svg><span id="srPlayLabel"></span></button>
+        <button class="sr-nav__btn" id="srPrev" type="button" aria-label="Khu trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <ol class="sr-dots" id="srDots" role="list"></ol>
+        <button class="sr-nav__btn sr-nav__btn--next" id="srNext" type="button" aria-label="Khu tiếp theo"><span data-t="next">Tiếp</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </nav>
+
+    <!-- product dialog -->
+    <dialog class="sr-modal" id="srModal" aria-labelledby="srModalTitle">
+        <button class="sr-modal__close" id="srModalClose" type="button" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <img class="sr-modal__img" id="srModalImg" src="data:," alt="">
+        <div class="sr-modal__body">
+            <p class="sr-eyebrow" id="srModalGroup"></p>
+            <h3 id="srModalTitle"></h3>
+            <p id="srModalDesc"></p>
+            <div class="sr-panel__cta">
+                <a class="sr-btn sr-btn--primary" id="srModalLink" href="#"><span data-t="detail">Xem chi tiết &amp; thông số</span></a>
+                <a class="sr-btn" id="srModalQuote" href="./index.html#contact"><span data-t="quote">Nhận báo giá</span></a>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- shown when WebGL is unavailable: the same tour as a plain gallery -->
+    <main class="sr-fallback" id="srFallback" hidden></main>
+
+    <noscript><p class="sr-noscript">Trang tham quan 3D cần bật JavaScript. <a href="./assets/docs/digifund-profile-2026-vi.pdf">Xem profile &amp; catalog sản phẩm</a>.</p></noscript>
+
+    <script type="module" src="./assets/js/showroom.js?v=20261227a"></script>
+</body>
+</html>
