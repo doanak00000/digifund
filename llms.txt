@@ -55,6 +55,7 @@
 - [Chọn wafer cho nghiên cứu](https://digifund.vn/chon-wafer-cho-nghien-cuu.html): đế phù hợp cho MEMS, quang tử, epitaxy GaN, điện tử công suất, RF/MMIC, quang điện, phòng lab đào tạo
 - [Làm sạch Silicon Wafer: RCA, Piranha, HF](https://digifund.vn/lam-sach-wafer-quy-trinh-rca.html): các loại nhiễm bẩn, quy trình RCA (SC-1/SC-2), HF dip, piranha, an toàn hoá chất, cầm nắm & bảo quản wafer (English: https://digifund.vn/silicon-wafer-cleaning-rca.html)
 - [Kích thước Silicon Wafer: 2–12 inch, độ dày & cách chọn](https://digifund.vn/kich-thuoc-silicon-wafer.html): quy đổi inch/mm, độ dày tiêu chuẩn, flat và notch, kích thước theo vật liệu, chọn cỡ cho phòng lab (English: https://digifund.vn/silicon-wafer-sizes.html)
+- [Tham quan showroom 3D Digifund Tech Center](https://digifund.vn/showroom.html): phòng sạch mô phỏng 3D, hướng dẫn viên robot, 5 khu sản phẩm (English: https://digifund.vn/showroom.html?lang=en)
 - [Chi tiết sản phẩm](https://digifund.vn/product-detail.html)
 - [Mua Photoresist tại Việt Nam: Dương, Âm, SU-8](https://digifund.vn/photoresist-viet-nam.html) (English: https://digifund.vn/photoresist-supplier-vietnam.html)
 - [Mua Bia Phún Xạ (Sputtering Target) tại Việt Nam](https://digifund.vn/sputtering-target-viet-nam.html) (English: https://digifund.vn/sputtering-target-supplier-vietnam.html)
