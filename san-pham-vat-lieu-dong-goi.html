@@ -32,7 +32,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="./assets/css/product-detail.css?v=20261023a">
     <link rel="stylesheet" href="./assets/css/hdr-v2.css?v=20261023a">
     <link rel="stylesheet" href="./assets/css/pdp-v2.css?v=20261023a">
@@ -41,7 +41,7 @@
 </head>
 <body>
     <div id="site-preloader" class="js-preloader" style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#ffffff;">
-        <img src="./assets/images/logo-2.png" alt="Digifund" style="width:170px;height:auto;animation:sitePreloaderPulse 1.4s ease-in-out infinite;">
+        <img width="170" height="170" src="./assets/images/logo-2.png" alt="Digifund" style="width:170px;height:auto;animation:sitePreloaderPulse 1.4s ease-in-out infinite;">
     </div>
     <style>@keyframes sitePreloaderPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.94)}}</style>
     <script>(function(){function hide(){var p=document.getElementById('site-preloader');if(!p)return;p.style.transition='opacity .45s ease';p.style.opacity='0';setTimeout(function(){p.style.display='none';},450);}if(document.readyState==='complete'){setTimeout(hide,300);}else{window.addEventListener('load',function(){setTimeout(hide,300);});}setTimeout(hide,6000);})();</script>
