@@ -6,6 +6,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { makeBunnySuit } from "./showroom-suit.js?v=20261227a";
 
 const FONT = '"Geist", "Segoe UI", system-ui, sans-serif';
 const DISPLAY = '"Be Vietnam Pro", "Geist", "Segoe UI", sans-serif';
@@ -72,14 +73,12 @@ export function addCleanroom({ scene, M, box, plane, canvasTex, H, DOOR, bays, s
     const suitMat = new THREE.MeshStandardMaterial({ color: 0xf5f8fc, roughness: 0.85 });
     [-5.75, -3.25].forEach((x) => box(0.04, 2.1, 0.04, M.steel, x, 1.05, 6.95));
     const rail = mesh(new THREE.CylinderGeometry(0.015, 0.015, 2.5, 10), M.steel, -4.5, 2.08, 6.95); rail.rotation.z = Math.PI / 2;
-    [-5.1, -4.5, -3.9].forEach((x) => {
-        mesh(new THREE.CapsuleGeometry(0.17, 0.85, 4, 12), suitMat, x, 1.3, 6.98);                 // body
-        mesh(new THREE.SphereGeometry(0.12, 16, 12), suitMat, x, 1.92, 6.98);                        // hood
-        [-1, 1].forEach((k) => {                                                                     // sleeves
-            const s = mesh(new THREE.CapsuleGeometry(0.055, 0.55, 3, 8), suitMat, x + k * 0.21, 1.45, 6.98);
-            s.rotation.z = k * 0.12;
-        });
-        mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 16, Math.PI), M.steel, x, 2.06, 6.95);         // hanger hook
+    [-5.15, -4.5, -3.85].forEach((x, i) => {
+        const suit = makeBunnySuit({ pose: "hang" });
+        suit.position.set(x, 0.2, 6.98); suit.rotation.y = (i - 1) * 0.12;            // hangs from the rod, boots clear of the floor
+        scene.add(suit);
+        box(0.42, 0.02, 0.03, M.steel, x, 1.97, 6.97);                                   // hanger bar
+        mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 16, Math.PI), M.steel, x, 2.06, 6.95);   // hanger hook
     });
     shadow(2.6, 0.5, -4.5, 7.0);
     // crossover bench

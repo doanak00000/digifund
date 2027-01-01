@@ -11,11 +11,17 @@
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { addCleanroom } from "./showroom-room.js?v=20261123b";
+import { addCleanroom } from "./showroom-room.js?v=20261227a";
 import { bakeStatic } from "./showroom-bake.js?v=20261123b";
 import { addDetail } from "./showroom-detail.js?v=20261124e";
-import { makeProduct } from "./showroom-products.js?v=20261124b";
-import { createGuide } from "./showroom-guide.js?v=20261227a";
+import { makeProduct } from "./showroom-products.js?v=20261227b";
+import { createGuide } from "./showroom-guide.js?v=20261227e";
+import { addFab } from "./showroom-fab.js?v=20261227c";
+import { swapInGlb } from "./showroom-glb.js?v=20261227b";
+import { makeCutout, faceCamera } from "./showroom-cutout.js?v=20261227d";
+
+// shelf products: photo cut-outs (fake 3D). Add ?3d=1 to the URL to see the old procedural 3D models instead.
+const CUTOUT = new URLSearchParams(location.search).get("3d") !== "1";
 
 const $ = (s) => document.querySelector(s);
 const S = (vi, en) => ({ vi, en: en || vi });
@@ -660,16 +666,20 @@ function build() {
         // product models: 3 columns × 2 rows, standing on the two shelf boards, name plate in front
         bay.items.forEach((it, k) => {
             const col = k % 3, row = Math.floor(k / 3);
-            const g = makeProduct(it.img); g.scale.setScalar(1.15);
+            // old: procedural 3D model (kept; still used with ?3d=1)
+            // const g = makeProduct(it.img); g.scale.setScalar(1.15);
+            const g = CUTOUT ? makeCutout(loader, it.img, maxAniso) : makeProduct(it.img);
+            g.scale.setScalar(1.15);
             const plateMat = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true });
             const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.15), plateMat);
             plate.position.set(0, 0.075, 0.25); plate.rotation.x = -0.9; plate.userData.dynamic = true; g.add(plate);
             // invisible hit box: the picking target for the whole model
             const hit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
-            hit.position.y = 0.5; hit.userData = { bay, item: it, group: plate }; g.add(hit);
+            hit.position.y = 0.5; hit.userData = { bay, item: it, group: plate, cut: CUTOUT ? g.userData.card : null }; g.add(hit);
             g.position.set(s * 6.55, (row === 0 ? 1.86 : 0.62) + 0.02, zc + (col - 1) * 1.55 * s);
             g.rotation.y = face;
             scene.add(g);
+            if (!CUTOUT) swapInGlb(g, it.img);
             pickables.push(hit);
             relabelers.push(() => { plateMat.map = plateTexture(it, bay); plateMat.needsUpdate = true; });
         });
@@ -728,6 +738,8 @@ function build() {
     relabelers.push(room.paint);
     const detail = addDetail({ scene, M, plane, canvasTex, H, L, small, bays: bayFrames.map((f, i) => ({ ...f, bay: BAYS[i] })) });
     relabelers.push(detail.paint);
+    const fab = addFab({ scene, M, box, plane, canvasTex, H, small, bays: bayFrames, tints: BAYS.map((b) => b.tint) });
+    relabelers.push(fab.paint);
 
     /* ---------------- laminar-flow particles + air-shower jets */
     const flowN = small ? 260 : 650;
@@ -761,7 +773,8 @@ function build() {
             ...bayFrames.map(({ s, zc }) => {
                 const d = fit(7.3, 3.8);
                 const cz = zc + 0.9;
-                return { p: new THREE.Vector3(s * (6.55 - d), 1.68, cz), t: new THREE.Vector3(s * 6.55, 1.62, cz) };
+                // seen at a slight angle from the aisle (not straight on) so the hall, the tools and the OHT rails stay in frame
+                return { p: new THREE.Vector3(s * (6.55 - d) * 0.8, 1.68, cz + 2.2), t: new THREE.Vector3(s * 6.55, 1.6, cz - 0.3) };
             }),
             { p: new THREE.Vector3(0, 1.7, -33.2), t: new THREE.Vector3(0, 1.85, -40) },
         ];
@@ -827,9 +840,9 @@ function build() {
         const hit = ray.intersectObjects(pickables, false)[0];
         const card = hit && hit.distance < 9 ? hit.object : null;
         if (hovered !== card) {
-            if (hovered) hovered.userData.group.scale.setScalar(1);
+            if (hovered) hovered.userData.group.scale.setScalar(1); if (hovered.userData.cut) hovered.userData.cut.scale.setScalar(1);
             hovered = card;
-            if (hovered) { hovered.userData.group.scale.setScalar(1.18); setAuto(false); }
+            if (hovered) { hovered.userData.group.scale.setScalar(1.18); if (hovered.userData.cut) hovered.userData.cut.scale.setScalar(1.08); setAuto(false); }
             canvas.classList.toggle("is-pointing", !!hovered);
         }
         if (click && card) openModal(card.userData.bay, card.userData.item);
@@ -931,7 +944,9 @@ function build() {
             jetGeo.attributes.position.needsUpdate = true;
         }
 
-        if (guide) guide.update(dt, cam.p, cam.t, !!tour);
+        if (CUTOUT) faceCamera(camera.position);
+        if (guide) guide.update(dt, cam.p, cam.t, !!tour, STOP_INFO[stop].bay ? -1.0 : 1.4, STOP_INFO[stop].bay ? 3.9 : 4.6);
+        fab.update(time);
         room.update(time, airBurst);
         heroes.forEach((h) => h.userData.spin && h.userData.spin(reduceMotion ? 0 : dt, time));
         renderer.render(scene, camera);

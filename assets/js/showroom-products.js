@@ -6,6 +6,7 @@
    ========================================================================== */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { makeBunnySuit } from "./showroom-suit.js?v=20261227a";
 
 const cache = new Map();
 const mat = (c, o = {}) => {
@@ -22,23 +23,37 @@ const STEEL = metal(0xc9d1da, 0.3);
 const texCache = new Map();
 function waferTex(key, bg, dieA, dieB, o = {}) {
     if (texCache.has(key)) return texCache.get(key);
-    const c = document.createElement("canvas"); c.width = c.height = 256;
-    const g = c.getContext("2d"), R = 124;
-    g.fillStyle = bg; g.beginPath(); g.arc(128, 128, R, 0, 7); g.fill();
-    g.save(); g.beginPath(); g.arc(128, 128, R - 8, 0, 7); g.clip();
-    const n = o.cell || 20;
-    for (let x = 0; x < 256; x += n) for (let y = 0; y < 256; y += n) {
-        const t = ((x * 7 + y * 13) % 11) / 11;
-        g.fillStyle = t > 0.5 ? dieA : dieB; g.globalAlpha = 0.75 + t * 0.25;
-        g.fillRect(x + 1.5, y + 1.5, n - 3, n - 3);
+    // 1024 px keeps dies sharp at close range; phones get 512
+    const N = matchMedia("(pointer: coarse)").matches ? 512 : 1024, k = N / 256;
+    const c = document.createElement("canvas"); c.width = c.height = N;
+    const g = c.getContext("2d"), cx = N / 2, R = 124 * k;
+    g.fillStyle = bg; g.beginPath(); g.arc(cx, cx, R, 0, 7); g.fill();
+    g.save(); g.beginPath(); g.arc(cx, cx, R - 8 * k, 0, 7); g.clip();
+    // dies: ~30 across a wafer, each with a bright frame and a small circuit pattern inside
+    const n = (o.cell ? Math.max(8, o.cell * 0.55) : 11) * k;
+    for (let x = 0; x < N; x += n) for (let y = 0; y < N; y += n) {
+        const t = ((x / k * 7 + y / k * 13) % 11) / 11;
+        g.fillStyle = t > 0.5 ? dieA : dieB; g.fillRect(x + k, y + k, n - 2 * k, n - 2 * k);
+        g.fillStyle = "rgba(255,255,255,0.16)"; g.fillRect(x + 2 * k, y + 2 * k, n - 4 * k, k * 0.8);
+        g.fillStyle = "rgba(0,0,0,0.22)";
+        for (let j = 0; j < 3; j++) g.fillRect(x + 3 * k, y + (4 + j * 3) * k, (n - 6 * k) * (0.35 + ((j * 5 + x / k) % 7) / 11), k * 1.2);
     }
-    g.globalAlpha = 1;
-    if (o.glow) { const r = g.createRadialGradient(128, 128, 10, 128, 128, R); o.glow.forEach(([p, col]) => r.addColorStop(p, col)); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }
+    if (o.glow) { const r = g.createRadialGradient(cx, cx, 10 * k, cx, cx, R); o.glow.forEach(([p, col]) => r.addColorStop(p, col)); g.fillStyle = r; g.fillRect(0, 0, N, N); }
+    // rainbow diffraction sheen, like a polished wafer under cleanroom light
+    if (g.createConicGradient) {
+        const cg = g.createConicGradient(0.6, cx, cx);
+        ["#ff6b6b", "#ffd36b", "#6bff9e", "#6bc5ff", "#b66bff", "#ff6b6b"].forEach((col, i) => cg.addColorStop(i / 5, col));
+        g.globalCompositeOperation = "soft-light"; g.globalAlpha = 0.5; g.fillStyle = cg; g.fillRect(0, 0, N, N);
+        g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    }
+    const sp = g.createLinearGradient(N * 0.1, N * 0.05, N * 0.6, N * 0.7);
+    sp.addColorStop(0, "rgba(255,255,255,0.35)"); sp.addColorStop(0.35, "rgba(255,255,255,0)"); sp.addColorStop(1, "rgba(255,255,255,0.08)");
+    g.fillStyle = sp; g.fillRect(0, 0, N, N);
     g.restore();
-    g.strokeStyle = "rgba(255,255,255,0.45)"; g.lineWidth = 3; g.beginPath(); g.arc(128, 128, R - 4, 0, 7); g.stroke();
-    g.fillStyle = "rgba(255,255,255,0.7)"; g.font = "600 13px sans-serif"; g.textAlign = "center"; g.fillText(o.label || "DIGIFUND", 128, 244);
-    g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(100, 3, 56, 6);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 3 * k; g.beginPath(); g.arc(cx, cx, R - 4 * k, 0, 7); g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.8)"; g.font = `600 ${13 * k}px sans-serif`; g.textAlign = "center"; g.fillText(o.label || "DIGIFUND", cx, 244 * k);
+    g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(cx - 28 * k, 3 * k, 56 * k, 6 * k);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     texCache.set(key, t); return t;
 }
 
@@ -243,12 +258,9 @@ const MODELS = {
         const suit = mat(0xf5f7fa, { roughness: 0.85 });
         k.cy(0.18, 0.04, DARK, 0, 0.02, 0, 0.18);
         k.cy(0.015, 0.9, STEEL, 0, 0.45, -0.06);
-        k.cy(0.1, 0.25, suit, 0, 0.2, 0, 0.08, 16);                 // legs merged
-        k.cy(0.13, 0.4, suit, 0, 0.5, 0, 0.1, 20);                  // torso
-        [-1, 1].forEach((s) => { const a = k.cy(0.045, 0.34, suit, s * 0.17, 0.55, 0.02, 0.04); a.rotation.z = s * 0.25; });
-        k.sp(0.1, suit, 0, 0.8, 0);
-        const vis = k.sp(0.07, mat(0x11161d, { roughness: 0.2 }), 0, 0.8, 0.045); vis.scale.set(0.9, 0.55, 0.7);
-        k.bx(0.24, 0.07, 0.04, mat(0x3b82f6), 0, 0.68, 0.1);   // blue collar tab
+        const body = makeBunnySuit({ pose: "hang" });
+        body.scale.setScalar(0.5); body.position.set(0, 0.04, 0.04);
+        g.add(body);
         k.bx(0.18, 0.1, 0.12, mat(0xdfe6ee), 0.42, 0.05, 0.05);  // glove box
         k.bx(0.18, 0.025, 0.125, mat(0x06b6d4), 0.42, 0.1, 0.05);
         k.bx(0.18, 0.1, 0.12, mat(0xdfe6ee), -0.42, 0.05, 0.05);

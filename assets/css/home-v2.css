@@ -1064,6 +1064,7 @@ main > section, .ftr { scroll-margin-top: var(--hdr); }
     background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax);
 }
 .chain__head { text-align: center; max-width: 760px; margin-inline: auto; }
+.chain__head .chain__tour { margin-top: 22px; }
 
 /* captions (shared) */
 .vc__card {

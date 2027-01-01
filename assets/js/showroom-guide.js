@@ -88,13 +88,14 @@ export function createGuide(scene, camera, { url, reduceMotion, getLang, onReady
     g.emote = (name) => { if (g.ready && actions[name] && !reduceMotion) { play(name, { once: true }); emoteT = 2.2; } };
 
     /* ------------ per-frame */
-    g.update = (dt, camP, camT, moving) => {
+    // side: sideways offset in metres (+ right of the view); the tour passes a negative one in the bays, where the shelves sit on the right
+    g.update = (dt, camP, camT, moving, side = 1.4, ahead = 4.6) => {
         if (!g.ready) return;
         fwd.copy(camT).sub(camP); fwd.y = 0;
         if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1); else fwd.normalize();
         right.crossVectors(fwd, UP);
         // further ahead so the whole robot is in frame; tucked nearer the middle on portrait screens
-        target.copy(camP).addScaledVector(fwd, 4.6).addScaledVector(right, camera.aspect < 1 ? 0.5 : 1.4); target.y = 0;
+        target.copy(camP).addScaledVector(fwd, ahead).addScaledVector(right, camera.aspect < 1 ? side * 0.35 : side); target.y = 0;
         if (!placed) { pos.copy(target); placed = true; root.visible = true; }
 
         const px = pos.x, pz = pos.z;
@@ -121,13 +122,26 @@ export function createGuide(scene, camera, { url, reduceMotion, getLang, onReady
 
         if (moving) bubble.classList.remove("is-on");
         if (!bubble.hidden && bubble.classList.contains("is-on")) {
-            // keep the bubble above the robot's head, inside the viewport
-            head.copy(pos); head.y = HEIGHT + 0.25; head.project(camera);
             const w = innerWidth, h = innerHeight, bw = Math.min(300, w - 24);
-            const x = Math.min(w - bw / 2 - 12, Math.max(bw / 2 + 12, (head.x * 0.5 + 0.5) * w));
-            const y = Math.max(70, (-head.y * 0.5 + 0.5) * h);
+            head.copy(pos); head.y = HEIGHT + 0.25; head.project(camera);
+            const hx = (head.x * 0.5 + 0.5) * w, hy = (-head.y * 0.5 + 0.5) * h;
+            let x, y, tail;
+            const panel = document.getElementById("srPanel");
+            if (w > 720 && side < 0 && panel && !panel.hidden) {
+                // bays: park the bubble on the free wall above the info panel, never over the shelves
+                const r = panel.getBoundingClientRect();
+                x = r.left + bw / 2; y = r.top - 14; tail = bw - 30;
+            } else if (w <= 720 && side < 0) {
+                // phones in the bays: under the top bar, clear of the shelves
+                x = w / 2; y = 64 + bubble.offsetHeight; tail = 0;
+            } else {
+                x = Math.min(w - bw / 2 - 12, Math.max(bw / 2 + 12, hx)); y = Math.max(70, hy);
+                tail = Math.min(bw - 22, Math.max(22, hx - (x - bw / 2)));
+            }
             bubble.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
             bubble.style.width = bw + "px";
+            bubble.style.setProperty("--tail", tail.toFixed(0) + "px");
+            bubble.classList.toggle("no-tail", tail === 0);
         }
     };
     return g;

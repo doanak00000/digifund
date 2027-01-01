@@ -112,7 +112,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
     box-shadow: 0 12px 30px rgba(11, 27, 58, 0.2); opacity: 0; transition: opacity 300ms var(--ease);
 }
 .sr-guide.is-on { opacity: 1; }
-.sr-guide::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: #fff; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); }
+.sr-guide::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -6px; width: 12px; height: 12px; background: #fff; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); }
+.sr-guide.no-tail::after { display: none; }
 .sr-guide__name { display: block; margin-bottom: 2px; font: 700 11px/1 var(--mono); letter-spacing: 0.1em; color: var(--accent); text-transform: uppercase; }
 .sr-guide__text { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink, #0b1b3a); }
 .sr-voice {
