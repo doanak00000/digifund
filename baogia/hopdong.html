@@ -99,7 +99,12 @@
   .prow{border:1px solid var(--line);border-radius:10px;padding:12px;background:#fbfcfe;display:flex;flex-direction:column;gap:8px;}
   .prow__top{display:flex;align-items:center;justify-content:space-between;gap:8px;}
   .prow__num{font-size:11px;font-weight:800;color:#fff;background:var(--brand);min-width:20px;height:20px;padding:0 6px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
-  .prow__actions{display:flex;gap:6px;}
+  .prow__actions{display:flex;gap:6px;align-items:center;}
+  .img-pick{display:flex;align-items:center;gap:10px;}
+  .img-pick__thumb{height:44px;width:auto;max-width:80px;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff;}
+  .img-pick input[type=range]{flex:1;}
+  table.ct-table td.c-img{text-align:center;}
+  table.ct-table td.c-img img{display:block;margin:0 auto;max-width:100%;object-fit:contain;}
   .prow__title{flex:1;font:inherit;font-size:13px;font-weight:700;padding:6px 8px;border:1px solid var(--line);border-radius:7px;min-width:0;}
   .prow__title:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12);}
   .prow .row2b{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
@@ -231,8 +236,8 @@
   .hist__head h2{margin:0;font-size:16px;font-weight:700;flex:1;}
   .hist__src{font-size:11.5px;color:var(--gray);font-weight:600;}
   .hist__tools{padding:12px 16px 4px;}
-  .hist__tools input{width:100%;font:inherit;font-size:12.5px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;}
-  .hist__tools input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12);}
+  .hist__tools input[type=text]{width:100%;font:inherit;font-size:12.5px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;}
+  .hist__tools input[type=text]:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px rgba(var(--brand-rgb),.12);}
   .hist__msg{font-size:12px;color:var(--gray);}
   .hist__list{overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:8px;}
   .hist__empty{padding:28px 8px;text-align:center;color:var(--gray);font-size:13px;line-height:1.6;}
@@ -417,6 +422,12 @@
     </div>
     <div class="hist__tools">
       <input type="text" id="histSearch" placeholder="🔍 Tìm theo khách hàng, số, sản phẩm..." autocomplete="off">
+      <div id="quoteOpts" style="margin-top:10px;display:none;flex-wrap:wrap;gap:10px;align-items:center;">
+        <button type="button" class="btn btn--sm" id="btnQuoteFile" title="Chọn file báo giá đã lưu trên máy (PDF xuất từ công cụ này hoặc .json)">📂 Chọn file báo giá từ máy…</button>
+        <label style="font-size:12.5px;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="quoteOnlyItems" checked> Chỉ lấy bảng hàng hóa, không đổi thông tin Bên A</label>
+        <label style="font-size:12.5px;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="quoteAppend"> Thêm vào danh sách hàng hóa hiện có (không thay thế)</label>
+        <input type="file" id="quoteFile" accept=".pdf,.json,application/pdf,application/json" hidden>
+      </div>
     </div>
     <div class="hist__list" id="histList"></div>
   </div>
@@ -532,7 +543,7 @@
     ];
   }
 
-  function emptyProduct(){ return { name:"", spec:"", origin:"", unit:"Bộ", qty:1, price:0, note:"" }; }
+  function emptyProduct(){ return { name:"", spec:"", origin:"", unit:"Bộ", qty:1, price:0, note:"", image:"", imageSize:110 }; }
 
   function defaultState(){
     return {
@@ -888,6 +899,7 @@
   }
   function cardActions(){
     return '<div class="prow__actions">' +
+      '<button type="button" class="btn btn--sm" data-act="dup" title="Nhân đôi mục này ngay bên dưới">⧉ Nhân đôi</button>' +
       '<button type="button" class="icon-btn" data-act="up" title="Lên">↑</button>' +
       '<button type="button" class="icon-btn" data-act="down" title="Xuống">↓</button>' +
       '<button type="button" class="icon-btn danger" data-act="del" title="Xóa">🗑</button>' +
@@ -902,6 +914,10 @@
         renderPreview(); persist();
         if(rerender.live) rerender.live();
       });
+    });
+    card.querySelector('[data-act="dup"]').addEventListener("click", function(){
+      arr.splice(idx + 1, 0, JSON.parse(JSON.stringify(item)));
+      rerender(); renderPreview(); persist();
     });
     card.querySelector('[data-act="up"]').addEventListener("click", function(){ if(moveItem(arr, idx, -1)){ rerender(); renderPreview(); persist(); } });
     card.querySelector('[data-act="down"]').addEventListener("click", function(){ if(moveItem(arr, idx, 1)){ rerender(); renderPreview(); persist(); } });
@@ -936,8 +952,16 @@
         '<div class="row2">' +
           '<div class="field"><label>Đơn giá chưa VAT (VND)</label><input data-f="price" type="number" min="0" step="1000" value="'+esc(p.price)+'"></div>' +
           '<div class="field"><label>Ghi chú</label><input data-f="note" placeholder="VD: VAT 8%" value="'+esc(p.note)+'"></div>' +
-        '</div>';
+        '</div>' +
+        (p.image ?
+          '<div class="field"><label>Hình ảnh (lấy từ báo giá)</label><div class="img-pick">' +
+            '<img class="img-pick__thumb" src="'+esc(p.image)+'" alt="">' +
+            '<input type="range" min="24" max="200" step="2" value="'+(p.imageSize||110)+'" data-f="imageSize" title="Kích thước ảnh">' +
+            '<button type="button" class="icon-btn danger" data-act="imgclear" title="Bỏ ảnh">✕</button>' +
+          '</div></div>' : '');
       wireCard(card, state.products, idx, p, renderProductEditor, emptyProduct);
+      var ic = card.querySelector('[data-act="imgclear"]');
+      if(ic) ic.addEventListener("click", function(){ p.image = ""; renderProductEditor(); renderPreview(); persist(); });
       productEditor.appendChild(card);
     });
     productEditor.appendChild(addButton("+ Thêm hàng hóa", function(){
@@ -1079,6 +1103,8 @@
       '</div>';
     }).join("");
 
+    var hasImg = s.products.some(function(p){ return p.image; }); // cột ảnh chỉ hiện khi có ít nhất 1 sản phẩm có ảnh
+    var cs = hasImg ? 7 : 6;
     var rowsHtml = s.products.map(function(p, i){
       var qty = Number(p.qty)||0, price = Number(p.price)||0;
       return '<tr>' +
@@ -1087,6 +1113,7 @@
           (p.name ? '<span class="p-name">'+txt(p.name)+'</span>' : '<span class="empty-hint">(chưa nhập tên)</span>') +
           (p.spec ? '<br><span class="p-spec">'+lines(p.spec).map(txt).join("<br>")+'</span>' : '') +
         '</td>' +
+        (hasImg ? '<td class="c-img">'+(p.image ? '<img src="'+esc(p.image)+'" alt="" style="max-height:'+(p.imageSize||110)+'px;">' : '')+'</td>' : '') +
         '<td class="c-center">'+txt(p.origin)+'</td>' +
         '<td class="c-center">'+txt(p.unit)+'</td>' +
         '<td class="c-center">'+pad2(qty)+'</td>' +
@@ -1135,6 +1162,7 @@
         '<thead><tr>' +
           '<th style="width:30px;">STT</th>' +
           '<th>Hàng hóa</th>' +
+          (hasImg ? '<th style="width:110px;">Hình ảnh</th>' : '') +
           '<th style="width:62px;">Xuất xứ</th>' +
           '<th style="width:44px;">ĐVT</th>' +
           '<th style="width:44px;">Số lượng</th>' +
@@ -1145,11 +1173,11 @@
         '<tbody>'+rowsHtml+'</tbody>' +
         '<tfoot>' +
           (vatRate ?
-            '<tr><td colspan="6" class="lbl">TỔNG CỘNG TIỀN HÀNG</td><td class="amt">'+fmtMoney(sub)+'</td><td></td></tr>' +
-            '<tr><td colspan="6" class="lbl">THUẾ GIÁ TRỊ GIA TĂNG ('+vatRate+'%)</td><td class="amt">'+fmtMoney(vat)+'</td><td></td></tr>'
+            '<tr><td colspan="'+cs+'" class="lbl">TỔNG CỘNG TIỀN HÀNG</td><td class="amt">'+fmtMoney(sub)+'</td><td></td></tr>' +
+            '<tr><td colspan="'+cs+'" class="lbl">THUẾ GIÁ TRỊ GIA TĂNG ('+vatRate+'%)</td><td class="amt">'+fmtMoney(vat)+'</td><td></td></tr>'
           : '') +
-          '<tr><td colspan="6" class="lbl">TỔNG TIỀN THANH TOÁN</td><td class="amt">'+fmtMoney(total)+'</td><td></td></tr>' +
-          '<tr><td colspan="2" class="lbl">Bằng chữ</td><td colspan="6" class="words">'+soThanhChu(total)+' chẵn.</td></tr>' +
+          '<tr><td colspan="'+cs+'" class="lbl">TỔNG TIỀN THANH TOÁN</td><td class="amt">'+fmtMoney(total)+'</td><td></td></tr>' +
+          '<tr><td colspan="2" class="lbl">Bằng chữ</td><td colspan="'+(cs+2)+'" class="words">'+soThanhChu(total)+' chẵn.</td></tr>' +
         '</tfoot>' +
       '</table>' +
       (notes.length ? '<div class="ap-notes"><div class="ap-notes__title">Ghi chú:</div><ol>' +
@@ -1304,6 +1332,7 @@
     histTitle.textContent = mode === "quotes" ? "Lấy thông tin từ báo giá" : "Hợp đồng gần đây";
     hist.hidden = false;
     histSearch.value = "";
+    document.getElementById("quoteOpts").style.display = mode === "quotes" ? "flex" : "none";
     (mode === "contracts" ? flushAutoSave() : Promise.resolve()).then(loadHistList);
     setTimeout(function(){ histSearch.focus(); }, 0);
   }
@@ -1427,33 +1456,64 @@
   }
 
   function importQuote(it, btn){
-    var hasProducts = state.products.some(function(p){ return p.name || Number(p.price); });
-    if(hasProducts && !confirm("Thay danh sách hàng hóa và thông tin Bên A hiện tại bằng dữ liệu từ báo giá này?")) return;
     var done = busy(btn);
-    fetchData(it).then(function(q){
-      var c = q.customer || {};
-      var b = state.buyer;
+    fetchData(it).then(function(q){ if(applyQuote(q)) closeHist(); else done(); })
+      .catch(function(err){ done(); alert("Không lấy được báo giá: " + err.message); });
+  }
+
+  // Áp dữ liệu báo giá vào hợp đồng. Trả false nếu người dùng hủy.
+  function applyQuote(q){
+    var append = document.getElementById("quoteAppend").checked;
+    var hasProducts = state.products.some(function(p){ return p.name || Number(p.price); });
+    var onlyItems = document.getElementById("quoteOnlyItems").checked;
+    if(!append && hasProducts && !confirm(onlyItems ? "Thay danh sách hàng hóa hiện tại bằng dữ liệu từ báo giá này?" : "Thay danh sách hàng hóa và thông tin Bên A hiện tại bằng dữ liệu từ báo giá này?")) return false;
+    var c = q.customer || {}, b = state.buyer;
+    if(!onlyItems && (!append || !b.name)){
       b.name = c.unit || c.name || b.name;
       if(c.address) b.address = c.address;
       if(c.phone) b.phone = c.phone;
       if(c.email) b.email = c.email;
       if(c.unit && c.name) b.rep = c.name.replace(/^\s*(ông\/bà|ông|bà|mr\.?|ms\.?|mrs\.?)\s+/i, "");
-      var prods = (q.products || []).filter(function(p){ return p.name || Number(p.price); }).map(function(p){
-        return {
-          name: p.name || "",
-          spec: [p.spec, p.app].filter(function(x){ return x && String(x).trim(); }).join("\n"),
-          origin: p.origin || "", unit: p.unit || "", qty: Number(p.qty)||0, price: Number(p.price)||0, note: ""
-        };
-      });
-      if(prods.length) state.products = prods;
-      applyState(state);
-      persist();
-      closeHist();
-    }).catch(function(err){
-      done();
-      alert("Không lấy được báo giá: " + err.message);
+    }
+    var prods = (q.products || []).filter(function(p){ return p.name || Number(p.price); }).map(function(p){
+      return {
+        name: p.name || "",
+        spec: [p.spec, p.app].filter(function(x){ return x && String(x).trim(); }).join("\n"),
+        origin: p.origin || "", unit: p.unit || "", qty: Number(p.qty)||0, price: Number(p.price)||0, note: "",
+        image: p.image || "", imageSize: p.imageSize || 110
+      };
     });
+    if(prods.length){
+      var keep = append ? state.products.filter(function(p){ return p.name || Number(p.price); }) : [];
+      state.products = keep.concat(prods);
+    }
+    applyState(state);
+    persist();
+    return true;
   }
+
+  // Báo giá lưu trên máy: PDF xuất từ công cụ Báo giá (có dữ liệu nhúng) hoặc file .json.
+  var quoteFile = document.getElementById("quoteFile");
+  document.getElementById("btnQuoteFile").addEventListener("click", function(){ quoteFile.click(); });
+  quoteFile.addEventListener("change", function(){
+    var f = quoteFile.files[0]; quoteFile.value = "";
+    if(!f) return;
+    var isPdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf";
+    var r = new FileReader();
+    r.onload = function(){
+      var q;
+      try{
+        if(isPdf){
+          var m = String(r.result).match(/DGFSTATE:([A-Za-z0-9+/=]+)/);
+          if(!m){ alert("PDF này không có dữ liệu nhúng (không xuất từ công cụ Báo giá của DIGIFUND, hoặc là bản cũ) nên không đọc được. Hãy mở PDF ở trang Báo giá rồi lưu JSON, hoặc dùng báo giá trong danh sách."); return; }
+          q = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+        } else q = JSON.parse(r.result);
+        if(!q || typeof q !== "object" || !Array.isArray(q.products)) throw new Error("bad");
+      }catch(e){ alert("Không đọc được file. Hãy chọn PDF xuất từ công cụ Báo giá hoặc file .json hợp lệ."); return; }
+      if(applyQuote(q)) closeHist();
+    };
+    r.readAsText(f, isPdf ? "latin1" : "utf-8");
+  });
 
   function deleteContract(it){
     var name = it.meta.customer || "(chưa có khách hàng)";

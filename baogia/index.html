@@ -860,7 +860,7 @@
           '<span class="prow__num">'+(idx+1)+'</span>' +
           '<span class="prow__sum"><span data-role="rowtotal"></span> đ</span>' +
           '<div class="prow__actions">' +
-            '<button type="button" class="icon-btn" data-act="dup" title="Nhân đôi dòng">⧉</button>' +
+            '<button type="button" class="btn btn--sm" data-act="dup" title="Tạo thêm 1 sản phẩm giống hệt ngay bên dưới (để sửa nhanh các sản phẩm tương tự)">⧉ Nhân đôi</button>' +
             '<button type="button" class="icon-btn" data-act="up" title="Lên">↑</button>' +
             '<button type="button" class="icon-btn" data-act="down" title="Xuống">↓</button>' +
             '<button type="button" class="icon-btn danger" data-act="del" title="Xóa sản phẩm">🗑</button>' +
@@ -927,6 +927,8 @@
       card.querySelector('[data-act="dup"]').addEventListener("click", function(){
         state.products.splice(idx+1, 0, JSON.parse(JSON.stringify(p)));
         renderProductEditor(); renderPreview(); persist();
+        var copy = productEditor.children[idx+1];
+        if(copy){ copy.scrollIntoView({block:"nearest", behavior:"smooth"}); var nm = copy.querySelector('[data-f="name"]'); if(nm) nm.focus(); }
       });
       card.querySelector('[data-act="up"]').addEventListener("click", function(){ moveProduct(idx,-1); });
       card.querySelector('[data-act="down"]').addEventListener("click", function(){ moveProduct(idx,1); });
@@ -1430,7 +1432,10 @@
         if(!parsed || typeof parsed !== "object" || !Array.isArray(parsed.products)) throw new Error("bad");
         if(isMeaningful(state) && !confirm("Thay báo giá đang soạn bằng nội dung trong file? (Báo giá hiện tại vẫn được giữ trong \"Báo giá gần đây\".)")) return;
         flushAutoSave();
-        applyState(normalizeState(parsed));
+        parsed = normalizeState(parsed);
+        parsed.id = newId(); // bản mới trong thư viện, không ghi đè báo giá cùng id đã có
+        applyState(parsed);
+        persist(); flushAutoSave(); // đưa vào "Báo giá gần đây" ngay
       }catch(e){ alert("Không đọc được file. Hãy chọn PDF xuất từ công cụ này hoặc file .json hợp lệ."); }
     };
     r.readAsText(f, isPdf ? "latin1" : "utf-8"); // PDF: chỉ cần tìm chuỗi base64 (ASCII); JSON: giữ dấu tiếng Việt
