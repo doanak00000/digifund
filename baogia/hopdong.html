@@ -55,6 +55,11 @@
   .btn--ghost:hover{color:#c0392b;border-color:transparent;background:#fdeceb;}
   .btn--sm{padding:5px 10px;font-size:12px;border-radius:6px;}
   .btn:disabled{opacity:.55;cursor:progress;}
+  .dl{position:relative;}
+  .dl__menu{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(20,30,60,.16);padding:4px;z-index:60;}
+  .dl__menu[hidden]{display:none;}
+  .dl__menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px;border-radius:6px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;}
+  .dl__menu button:hover{background:#f3f5f9;color:var(--brand);}
 
   /* ---------- Layout ---------- */
   .layout{
@@ -283,7 +288,13 @@
   <button class="btn" id="btnHistory" title="Mở lại hoặc dùng hợp đồng cũ làm mẫu">Hợp đồng gần đây</button>
   <button class="btn btn--ghost" id="btnReset" title="Bắt đầu hợp đồng mới (hợp đồng hiện tại vẫn được giữ trong danh sách gần đây)">Hợp đồng mới</button>
   <button class="btn" id="btnPrint">In</button>
-  <button class="btn btn--primary" id="btnExport">⭳ Tải PDF</button>
+  <div class="dl">
+    <button class="btn btn--primary" id="btnExport" aria-haspopup="true" aria-expanded="false">⭳ Tải xuống ▾</button>
+    <div class="dl__menu" id="dlMenu" hidden>
+      <button type="button" id="btnPdf">PDF (.pdf)</button>
+      <button type="button" id="btnWord">Word (.docx)</button>
+    </div>
+  </div>
 </div>
 
 <div class="layout">
@@ -434,6 +445,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script>
 (function(){
   "use strict";
@@ -1198,13 +1210,202 @@
   /* ---------------- Xuất PDF / In ---------------- */
   document.getElementById("btnPrint").addEventListener("click", function(){ window.print(); });
 
-  document.getElementById("btnExport").addEventListener("click", function(){
+  /* ---------------- Tải xuống: menu PDF / Word ---------------- */
+  var dlMenu = document.getElementById("dlMenu"), btnExportEl = document.getElementById("btnExport");
+  function setMenu(open){ dlMenu.hidden = !open; btnExportEl.setAttribute("aria-expanded", open); }
+  btnExportEl.addEventListener("click", function(e){ e.stopPropagation(); setMenu(dlMenu.hidden); });
+  document.addEventListener("click", function(){ setMenu(false); });
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") setMenu(false); });
+  document.getElementById("btnPdf").addEventListener("click", function(){ setMenu(false); exportPdf(); });
+  document.getElementById("btnWord").addEventListener("click", function(){ setMenu(false); exportWord(); });
+
+  function exportBase(){
+    var s = (state.buyer.name || "")
+      .normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[đĐ]/g,"D").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+    return "HopDong-DIGIFUND" + (s ? "-"+s : "");
+  }
+
+  // Word: duyệt DOM của bản xem trước (đã điền sẵn mọi biến/điều khoản) và dựng file .docx thật bằng thư viện docx.
+  // shortcut: map theo class của bản xem trước; thêm loại khối mới vào preview thì phải thêm xử lý ở đây. Font/ngắt trang có thể lệch nhẹ so với PDF.
+  function exportWord(){
+    var D = window.docx;
+    if(!D){ alert("Chưa tải được thư viện xuất Word (cần kết nối mạng). Vui lòng thử lại."); return; }
+    var FONT = "Times New Roman", SZ = 24, TSZ = 20, CW = 9752; // CW: bề rộng nội dung (A4 trừ lề 20mm trái / 18mm phải)
+    var C = D.AlignmentType.CENTER, J = D.AlignmentType.JUSTIFIED, R = D.AlignmentType.RIGHT;
+    var none = {style:D.BorderStyle.NONE, size:0, color:"FFFFFF"};
+    var noB = {top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none};
+
+    function imgData(im){
+      return new Promise(function(res){
+        function go(){
+          try{
+            var maxH = parseInt(im.style.maxHeight,10) || (im.closest(".ct-sign__space") ? 95 : 110);
+            var maxW = im.closest("td") ? 110 : 200;
+            var k = Math.min(1, maxW/im.naturalWidth, maxH/im.naturalHeight);
+            var cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+            cv.getContext("2d").drawImage(im, 0, 0);
+            cv.toBlob(function(b){ b.arrayBuffer().then(function(buf){
+              res({data:buf, w:Math.max(1,Math.round(im.naturalWidth*k)), h:Math.max(1,Math.round(im.naturalHeight*k))});
+            }); }, "image/png");
+          }catch(e){ res(null); } // canvas bị chặn (ảnh khác domain) -> bỏ ảnh, không chặn xuất file
+        }
+        if(im.complete && im.naturalWidth) go();
+        else { im.onload = go; im.onerror = function(){ res(null); }; }
+      });
+    }
+
+    var imgs = Array.prototype.slice.call(page.querySelectorAll("img")), imgMap = new Map();
+    Promise.all(imgs.map(function(im){ return imgData(im).then(function(d){ imgMap.set(im, d); }); })).then(function(){
+      function pic(im){ var d = imgMap.get(im); return d ? new D.ImageRun({data:d.data, type:"png", transformation:{width:d.w, height:d.h}}) : null; }
+
+      // Nội dung inline (text, b/i, br, ảnh) -> TextRun[]
+      function inl(node, base){
+        var out = [];
+        (function rec(n, o){
+          n.childNodes.forEach(function(c){
+            if(c.nodeType === 3){
+              var t = c.textContent.replace(/‑/g,"-");
+              if(t) out.push(new D.TextRun(Object.assign({text:t, font:FONT, size:SZ}, o)));
+            }else if(c.nodeType === 1){
+              var tag = c.tagName, cl = c.classList;
+              if(tag === "BR") out.push(new D.TextRun({break:1}));
+              else if(tag === "IMG"){ var p = pic(c); if(p) out.push(p); }
+              else if(cl.contains("sp")) out.push(new D.TextRun({text:"    ", font:FONT, size:SZ}));
+              else rec(c, Object.assign({}, o, (tag === "B" || tag === "STRONG" || cl.contains("num")) ? {bold:true} : {}, (tag === "I" || tag === "EM") ? {italics:true} : {}));
+            }
+          });
+        })(node, base || {});
+        return out;
+      }
+      var brk = false; // vừa gặp .page-sep -> khối kế tiếp sang trang mới
+      function P(children, po){
+        po = Object.assign({spacing:{after:60}}, po);
+        if(brk){ po.pageBreakBefore = true; brk = false; }
+        return new D.Paragraph(Object.assign({children:children}, po));
+      }
+      function pEl(el, o, po){ return P(inl(el, o), po); }
+      function cellOf(children, w, o){
+        return new D.TableCell(Object.assign({children:children, width:{size:w,type:D.WidthType.DXA}, verticalAlign:D.VerticalAlign.CENTER, margins:{top:50,bottom:50,left:70,right:70}}, o));
+      }
+
+      function article(box, out){ // .ct-art / .ap-pay
+        Array.prototype.forEach.call(box.children, function(el){
+          if(el.classList.contains("ct-art-title")) out.push(pEl(el, {bold:true}, {keepNext:true, spacing:{before:160, after:60}}));
+          else out.push(pEl(el, {}, {alignment:J, indent: el.classList.contains("ind") ? {left:520} : undefined}));
+        });
+      }
+
+      function party(el, out){
+        var TAB = 2550;
+        Array.prototype.forEach.call(el.children, function(row){
+          var k = row.querySelector(".k"), v = row.firstElementChild === k ? k.nextElementSibling : null;
+          var head = row.classList.contains("ct-party__head");
+          var kids = inl(k, head ? {bold:true} : {});
+          kids.push(new D.TextRun({text:"\t", font:FONT, size:SZ}));
+          if(v) kids = kids.concat(inl(v, head ? {bold:true} : {}));
+          out.push(P(kids, {tabStops:[{type:D.TabStopType.LEFT, position:TAB}], indent:{left:TAB, hanging:TAB}, spacing:{after:30}}));
+        });
+      }
+
+      function sign(el, out){
+        var boxes = Array.prototype.slice.call(el.querySelectorAll(".ct-sign__box"));
+        out.push(new D.Table({width:{size:CW,type:D.WidthType.DXA}, columnWidths:boxes.map(function(){ return Math.floor(CW/boxes.length); }), borders:noB,
+          rows:[new D.TableRow({cantSplit:true, children:boxes.map(function(b){
+            var im = b.querySelector("img"), ps = [];
+            ps.push(new D.Paragraph({alignment:C, children:inl(b.querySelector(".ct-sign__role"), {bold:true})}));
+            ps.push(new D.Paragraph({alignment:C, children:inl(b.querySelector(".ct-sign__note"), {italics:true, size:22})}));
+            ps.push(new D.Paragraph({alignment:C, spacing:{before:60, after:60}, children: im && pic(im) ? [pic(im)] : [new D.TextRun({text:"", break:5})]}));
+            ps.push(new D.Paragraph({alignment:C, children:inl(b.querySelector(".ct-sign__name"), {bold:true, allCaps:true})}));
+            return cellOf(ps, Math.floor(CW/boxes.length), {verticalAlign:D.VerticalAlign.TOP});
+          })})]}));
+        out.push(new D.Paragraph(""));
+      }
+
+      function table(t, out){
+        var hasImg = t.querySelectorAll("thead th").length === 9;
+        var Wd = hasImg ? [450,0,1500,800,600,650,1200,1350,800] : [450,0,800,600,650,1200,1350,800];
+        Wd[1] = CW - Wd.reduce(function(a,b){ return a+b; }, 0);
+        function row(tr, head){
+          var i = 0, cells = [];
+          Array.prototype.forEach.call(tr.children, function(td){
+            var span = td.colSpan || 1, w = Wd.slice(i, i+span).reduce(function(a,b){ return a+b; }, 0); i += span;
+            var cl = td.classList, foot = !!td.closest("tfoot");
+            var al = head || cl.contains("c-center") || cl.contains("c-img") ? C : (cl.contains("c-num") || cl.contains("amt") ? R : undefined);
+            var base = {size:TSZ, bold: head || foot};
+            var ps;
+            if(cl.contains("c-name")){
+              ps = [];
+              var cur = [];
+              td.childNodes.forEach(function(n){
+                if(n.nodeType === 1 && n.tagName === "BR"){ if(cur.length){ ps.push(new D.Paragraph({children:cur, spacing:{after:40}})); cur = []; } return; }
+                var wrap = document.createElement("div"); wrap.appendChild(n.cloneNode(true));
+                cur = cur.concat(inl(wrap, Object.assign({}, base, n.nodeType === 1 && n.classList.contains("p-name") ? {bold:true} : {bold:false}, n.nodeType === 1 && n.classList.contains("p-app") ? {bold:true} : {})));
+              });
+              if(cur.length) ps.push(new D.Paragraph({children:cur, spacing:{after:40}}));
+              if(!ps.length) ps = [new D.Paragraph("")];
+            }else{
+              var kids = inl(td, Object.assign({}, base, {size:TSZ}));
+              ps = [new D.Paragraph({alignment:al, children:kids})];
+            }
+            var o = {columnSpan: span > 1 ? span : undefined};
+            if(head) o.shading = {type:D.ShadingType.CLEAR, fill:"DBE6FA"};
+            else if(td.classList.contains("lbl") || td.classList.contains("amt")) o.shading = {type:D.ShadingType.CLEAR, fill:"F4F4F4"};
+            cells.push(cellOf(ps, w, o));
+          });
+          return new D.TableRow({cantSplit:true, tableHeader:head, children:cells});
+        }
+        var rows = [];
+        Array.prototype.forEach.call(t.tHead.rows, function(tr){ rows.push(row(tr, true)); });
+        Array.prototype.forEach.call(t.tBodies[0].rows, function(tr){ rows.push(row(tr, false)); });
+        if(t.tFoot) Array.prototype.forEach.call(t.tFoot.rows, function(tr){ rows.push(row(tr, false)); });
+        out.push(new D.Table({width:{size:CW,type:D.WidthType.DXA}, columnWidths:Wd, rows:rows}));
+      }
+
+      var out = [];
+      Array.prototype.forEach.call(page.children, function(el){
+        var cl = el.classList;
+        if(cl.contains("page-sep")){ brk = true; return; }
+        if(cl.contains("ct-nation")) out.push(pEl(el, {bold:true}, {alignment:C, spacing:{after:0}}));
+        else if(cl.contains("ct-motto")) out.push(pEl(el, {bold:true, underline:{}}, {alignment:C, spacing:{after:0}}));
+        else if(cl.contains("ct-stars")) out.push(pEl(el, {}, {alignment:C, spacing:{before:60, after:200}}));
+        else if(cl.contains("ct-title")) out.push(pEl(el, {bold:true, size:32, allCaps:true}, {alignment:C, spacing:{before:120, after:40}}));
+        else if(cl.contains("ct-no")) out.push(pEl(el, {bold:true}, {alignment:C, spacing:{after:200}}));
+        else if(cl.contains("ct-bases")) Array.prototype.forEach.call(el.children, function(p){ out.push(pEl(p, {italics:true}, {alignment:J, indent:{left:240, hanging:240}})); });
+        else if(cl.contains("ct-party")) party(el, out);
+        else if(cl.contains("ct-art") || cl.contains("ap-pay")) article(el, out);
+        else if(cl.contains("ct-sign")) sign(el, out);
+        else if(cl.contains("ap-title") || cl.contains("ap-sub")) out.push(pEl(el, {bold:true, allCaps:cl.contains("ap-sub")}, {alignment:C, spacing:{after:0}}));
+        else if(cl.contains("ap-ref")) out.push(pEl(el, {italics:true, size:22}, {alignment:C, spacing:{after:200}}));
+        else if(el.tagName === "TABLE"){ table(el, out); out.push(new D.Paragraph("")); }
+        else if(cl.contains("ap-notes")){
+          out.push(pEl(el.querySelector(".ap-notes__title"), {bold:true, italics:true, underline:{}}, {keepNext:true}));
+          Array.prototype.forEach.call(el.querySelectorAll("li"), function(li, i){
+            var k = inl(li, {}); k.unshift(new D.TextRun({text:(i+1)+". ", font:FONT, size:SZ}));
+            out.push(P(k, {alignment:J, indent:{left:360, hanging:360}}));
+          });
+        }
+        else if(el.tagName === "P") out.push(pEl(el, {}, {alignment:J}));
+      });
+
+      var doc = new D.Document({
+        styles:{default:{document:{run:{font:FONT, size:SZ}}}},
+        sections:[{properties:{page:{size:{width:11906,height:16838}, margin:{top:1134, bottom:1134, left:1134, right:1020}}}, children:out}]
+      });
+      return D.Packer.toBlob(doc);
+    }).then(function(blob){
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = exportBase() + ".docx";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    }).catch(function(e){ console.error(e); alert("Không thể tạo file Word. Vui lòng thử lại."); });
+  }
+
+  function exportPdf(){
     var btn = document.getElementById("btnExport");
     var original = btn.textContent;
     btn.disabled = true; btn.textContent = "Đang tạo PDF…";
-    var filenameSafe = (state.buyer.name || "")
-      .normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[đĐ]/g,"D").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"");
-    var filename = "HopDong-DIGIFUND" + (filenameSafe ? "-"+filenameSafe : "") + ".pdf";
+    var filename = exportBase() + ".pdf";
 
     var previewWrap = document.querySelector(".preview-wrap");
     var prevWindowScroll = window.scrollY;
@@ -1266,7 +1467,7 @@
       restore();
       alert("Không thể tạo PDF. Vui lòng thử lại hoặc dùng nút In để lưu PDF qua hộp thoại in của trình duyệt.");
     });
-  });
+  }
 
   function applyState(s){
     state = s;
