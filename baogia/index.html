@@ -56,6 +56,11 @@
   .btn--ghost:hover{color:#c0392b;border-color:transparent;background:#fdeceb;}
   .btn--sm{padding:5px 10px;font-size:12px;border-radius:6px;}
   .btn:disabled{opacity:.55;cursor:progress;}
+  .dl{position:relative;}
+  .dl__menu{position:absolute;right:0;top:calc(100% + 6px);min-width:150px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(20,30,60,.16);padding:4px;z-index:60;}
+  .dl__menu[hidden]{display:none;}
+  .dl__menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px;border-radius:6px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;}
+  .dl__menu button:hover{background:#f3f5f9;color:var(--brand);}
 
   /* ---------- Layout ---------- */
   .layout{
@@ -311,7 +316,13 @@
   <button class="btn" id="btnJson" title="Lưu dữ liệu báo giá ra file .json">Lưu JSON</button>
   <input type="file" id="importFile" accept=".pdf,.json,application/pdf,application/json" hidden>
   <button class="btn" id="btnPrint">In</button>
-  <button class="btn btn--primary" id="btnExport">⭳ Tải PDF</button>
+  <div class="dl">
+    <button class="btn btn--primary" id="btnExport" aria-haspopup="true" aria-expanded="false">⭳ Tải xuống ▾</button>
+    <div class="dl__menu" id="dlMenu" hidden>
+      <button type="button" id="btnPdf">PDF (.pdf)</button>
+      <button type="button" id="btnWord">Word (.doc)</button>
+    </div>
+  </div>
 </div>
 
 <div class="layout">
@@ -443,6 +454,7 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="../assets/js/products-data.js"></script>
 <script>
 (function(){
@@ -1160,7 +1172,153 @@
   /* ---------------- Export / Print ---------------- */
   document.getElementById("btnPrint").addEventListener("click", function(){ window.print(); });
 
-  document.getElementById("btnExport").addEventListener("click", function(){
+  // Nút "Tải xuống" chỉ mở/đóng menu; PDF và Word là 2 mục trong menu.
+  var dlMenu = document.getElementById("dlMenu"), btnExportEl = document.getElementById("btnExport");
+  function setMenu(open){ dlMenu.hidden = !open; btnExportEl.setAttribute("aria-expanded", open); }
+  btnExportEl.addEventListener("click", function(e){ e.stopPropagation(); setMenu(dlMenu.hidden); });
+  document.addEventListener("click", function(){ setMenu(false); });
+  document.addEventListener("keydown", function(e){ if(e.key === "Escape") setMenu(false); });
+  document.getElementById("btnPdf").addEventListener("click", function(){ setMenu(false); exportPdf(); });
+  document.getElementById("btnWord").addEventListener("click", function(){ setMenu(false); exportWord(); });
+
+  function exportFilename(ext){
+    var s = (state.customer.unit || state.customer.name || "")
+      .replace(/đ/g,"d").replace(/Đ/g,"D")
+      .normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+    return "Quotation_" + (s ? s+"_" : "") + "DGF." + ext;
+  }
+
+  // Word: dựng file .docx thật bằng thư viện docx (MHTML .doc cũ mở ra trang trắng trong Word).
+  // shortcut: dựng lại từ state nên font/ngắt trang có thể lệch nhẹ so với PDF; đổi layout báo giá thì phải sửa thêm ở đây.
+  function exportWord(){
+    var D = window.docx;
+    if(!D){ alert("Chưa tải được thư viện xuất Word (cần kết nối mạng). Vui lòng thử lại."); return; }
+    var brand = (getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#0055d4").replace("#","");
+    var c = state.company, m = state.meta, cu = state.customer, q = quoteCalc(state), FONT = "Times New Roman";
+    var sigSrc = (state.signature.mode === "custom" && state.signature.custom) ? state.signature.custom : SIGNATURE_IMG;
+
+    function imgData(src, maxW, maxH){ // ảnh -> PNG buffer + kích thước (px) vừa khung; null nếu không đọc được
+      return new Promise(function(res){
+        if(!src) return res(null);
+        var im = new Image();
+        im.onload = function(){
+          try{
+            var k = Math.min(1, maxW/im.naturalWidth, maxH/im.naturalHeight);
+            var cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+            cv.getContext("2d").drawImage(im, 0, 0);
+            cv.toBlob(function(b){ b.arrayBuffer().then(function(buf){
+              res({data:buf, w:Math.max(1,Math.round(im.naturalWidth*k)), h:Math.max(1,Math.round(im.naturalHeight*k))});
+            }); }, "image/png");
+          }catch(e){ res(null); } // canvas bị chặn (ảnh khác domain) -> bỏ ảnh, không chặn xuất file
+        };
+        im.onerror = function(){ res(null); };
+        im.src = src;
+      });
+    }
+    function runs(text, o){ return String(text||"").split("\n").map(function(l,i){ return new D.TextRun(Object.assign({text:l, break:i?1:0, font:FONT}, o)); }); }
+    function P(text, o, po){ return new D.Paragraph(Object.assign({children:runs(text,o)}, po)); }
+    function pic(d){ return new D.ImageRun({data:d.data, type:"png", transformation:{width:d.w, height:d.h}}); }
+    var none = {style:D.BorderStyle.NONE, size:0, color:"FFFFFF"};
+    var noB = {top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none};
+    var C = D.AlignmentType.CENTER, R = D.AlignmentType.RIGHT;
+    function cell(children, w, o){ return new D.TableCell(Object.assign({children:children, width:{size:w,type:D.WidthType.DXA}, verticalAlign:D.VerticalAlign.CENTER, margins:{top:60,bottom:60,left:80,right:80}}, o)); }
+    var W = [500,3300,1900,900,700,600,1150,1155]; // tổng 10205 = A4 trừ lề 15mm
+
+    Promise.all([
+      imgData("../assets/images/logo-2.png", 110, 110),
+      imgData(sigSrc, 260, 95),
+      Promise.all(state.products.map(function(p){ return imgData(p.image, 130, Number(p.imageSize)||110); }))
+    ]).then(function(r){
+      var logo = r[0], sig = r[1], pimgs = r[2];
+      var meta = (c.phone ? "Hotline: "+c.phone : "") + (c.phone && c.email ? " – " : "") + (c.email ? "Email: "+c.email : "");
+      var kids = [];
+
+      kids.push(new D.Table({width:{size:10205,type:D.WidthType.DXA}, columnWidths:[1500,8705], borders:noB, rows:[new D.TableRow({children:[
+        cell(logo ? [new D.Paragraph({children:[pic(logo)]})] : [new D.Paragraph("")], 1500, {verticalAlign:D.VerticalAlign.TOP}),
+        cell([
+          P(c.name, {bold:true, size:30, allCaps:true}, {alignment:C}),
+          c.tagline ? P(c.tagline, {bold:true, size:17, color:brand, font:"Arial"}, {alignment:C}) : null,
+          c.address ? P(c.address, {italics:true, size:20}, {alignment:C}) : null,
+          meta ? P(meta, {italics:true, size:20}, {alignment:C}) : null,
+          c.website ? P(c.website, {italics:true, size:20}, {alignment:C}) : null
+        ].filter(Boolean), 8705, {verticalAlign:D.VerticalAlign.TOP})
+      ]})]}));
+      kids.push(P("— o0o —", {color:"555555"}, {alignment:C, spacing:{before:120,after:120}}));
+      kids.push(P(m.title, {bold:true, size:34, allCaps:true}, {alignment:C}));
+      if(m.quoteNo) kids.push(P("Số: "+m.quoteNo, {italics:true, size:22, color:"555555"}, {alignment:C}));
+      kids.push(P(m.place+", "+fmtDateVN(m.date), {italics:true}, {alignment:R, spacing:{before:120,after:160}}));
+      if(state.intro) kids.push(P(state.intro, {bold:true, italics:true}, {alignment:D.AlignmentType.JUSTIFIED, spacing:{after:200}}));
+
+      var cust = [["Khách hàng / Customer Name:",cu.name],["Đơn vị / Unit:",cu.unit],["Địa chỉ / Address:",cu.address],["Số điện thoại / Tel:",cu.phone],["Email:",cu.email]];
+      kids.push(new D.Table({width:{size:10205,type:D.WidthType.DXA}, columnWidths:[3600,6605], borders:noB, rows:cust.map(function(x){
+        return new D.TableRow({children:[cell([P(x[0])],3600), cell([P(x[1],{bold:true})],6605)]});
+      })}));
+      kids.push(new D.Paragraph(""));
+
+      var hdr = ["STT","Tên Sản phẩm / Quy cách kỹ thuật","Hình ảnh","Xuất Xứ","ĐVT","SL","Đơn giá (VND)","Thành tiền (VND)"];
+      var rows = [new D.TableRow({tableHeader:true, children:hdr.map(function(h,i){
+        return cell([P(h,{bold:true,size:21},{alignment:C})], W[i], {shading:{type:D.ShadingType.CLEAR, fill:"DBE6FA"}});
+      })})];
+      state.products.forEach(function(p, i){
+        var qty = Number(p.qty)||0, price = Number(p.price)||0, ps = [];
+        ps.push(P(p.name || "(chưa nhập tên)", {bold:true, color:brand, size:21}));
+        if(p.spec) ps.push(P(p.spec, {italics:true, size:21}, {spacing:{before:120}}));
+        if(p.app) ps.push(P(p.app, {bold:true, size:21}, {spacing:{before:120}}));
+        var sm = function(t, a){ return [P(t, {size:21}, {alignment:a||C})]; };
+        rows.push(new D.TableRow({cantSplit:true, children:[
+          cell(sm(String(i+1)), W[0]), cell(ps, W[1]),
+          cell(pimgs[i] ? [new D.Paragraph({alignment:C, children:[pic(pimgs[i])]})] : [new D.Paragraph("")], W[2]),
+          cell(sm(p.origin||""), W[3]), cell(sm(p.unit||""), W[4]), cell(sm(String(qty)), W[5]),
+          cell(sm(fmtMoney(price), R), W[6]), cell(sm(fmtMoney(qty*price), R), W[7])
+        ]}));
+      });
+      var gray = {type:D.ShadingType.CLEAR, fill:"F4F4F4"};
+      function foot(label, val){
+        return new D.TableRow({cantSplit:true, children:[
+          cell([P(label,{bold:true,size:21},{alignment:R})], 7900, {columnSpan:6, shading:gray}),
+          cell([P(fmtMoney(val),{bold:true,size:21},{alignment:R})], 2305, {columnSpan:2, shading:gray})
+        ]});
+      }
+      if(q.ship || q.rate){
+        rows.push(foot("CỘNG TIỀN HÀNG", q.sub));
+        if(q.ship) rows.push(foot("PHÍ VẬN CHUYỂN", q.ship));
+        if(q.rate) rows.push(foot("VAT ("+q.rate+"%)", q.vatAmt));
+      }
+      rows.push(foot("TỔNG TIỀN", q.total));
+      // "Bằng chữ" và ghi chú VAT là hàng gộp 8 cột của cùng bảng -> thẳng mép với bảng (viền đoạn văn thì bị lòi ra ngoài).
+      function full(text, o, po){ return new D.TableRow({cantSplit:true, children:[cell([P(text, o, po)], 10205, {columnSpan:8})]}); }
+      rows.push(full("Bằng chữ: "+soThanhChu(q.total)+" chẵn.", {italics:true, size:23}, {alignment:R}));
+      if(state.vatNote) rows.push(full(state.vatNote, {bold:true, color:brand, size:23}));
+      kids.push(new D.Table({width:{size:10205,type:D.WidthType.DXA}, columnWidths:W, rows:rows}));
+
+      var notes = state.notes.filter(function(n){ return n && n.trim(); });
+      if(notes.length){
+        kids.push(P("* Ghi chú:", {bold:true, size:23}, {spacing:{before:240}, keepNext:true}));
+        notes.forEach(function(n, i){ kids.push(P((i+1)+". "+n, {italics:true, size:23}, {alignment:D.AlignmentType.JUSTIFIED, indent:{left:360,hanging:360}})); });
+      }
+      kids.push(P(state.closing, {bold:true, size:24}, {spacing:{before:240,after:200}}));
+
+      var si = {alignment:C, indent:{left:5800}, keepNext:true};
+      kids.push(P(m.place+", "+fmtDateVN(m.date), {italics:true, size:24}, si));
+      kids.push(P(state.signer.title, {bold:true, size:24}, si));
+      kids.push(new D.Paragraph(Object.assign({children: sig ? [pic(sig)] : []}, si)));
+      kids.push(P(state.signer.name, {bold:true, size:24}, {alignment:C, indent:{left:5800}}));
+
+      var doc = new D.Document({
+        styles:{default:{document:{run:{font:FONT, size:24}}}},
+        sections:[{properties:{page:{size:{width:11906,height:16838}, margin:{top:850,bottom:850,left:850,right:850}}}, children:kids}]
+      });
+      return D.Packer.toBlob(doc);
+    }).then(function(blob){
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = exportFilename("docx");
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    }).catch(function(e){ console.error(e); alert("Không thể tạo file Word. Vui lòng thử lại."); });
+  }
+
+  function exportPdf(){
     var btn = document.getElementById("btnExport");
     var original = btn.textContent;
     btn.disabled = true; btn.textContent = "Đang tạo PDF…";
@@ -1238,7 +1396,7 @@
       restoreScroll();
       alert("Không thể tạo PDF. Vui lòng thử lại hoặc dùng nút In để lưu PDF qua hộp thoại in của trình duyệt.");
     });
-  });
+  }
 
   /* ---------------- Import / export JSON & PDF ---------------- */
   var PDF_TAG = "DGFSTATE:";
